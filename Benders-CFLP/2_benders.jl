@@ -6,6 +6,8 @@ using HiGHS
 using Printf
 
 const EPS = 1e-3
+const TIME_LIMIT = 10.0
+const PRINT = true
 
 function splitData(data::FacilityLocationProblem)::Tuple
     F = 1:nf(data)
@@ -24,7 +26,7 @@ function buildMain(data::FacilityLocationProblem)::JuMP.Model
 
     main = Model(HiGHS.Optimizer)
 
-    @variable(main, 0 <= y[F] <= 1)
+    @variable(main, y[F], Bin)
     @variable(main, α >= 0)
 
     @objective(main, Min, sum(f[i]y[i] for i in F) + α)
@@ -40,7 +42,8 @@ function buildSub(data::FacilityLocationProblem)::JuMP.Model
 
     sub = Model(HiGHS.Optimizer)
 
-    @variable(sub, x[F, C] >= 0) # DO NOT put x ∈ [0, 1], as it is a constraint, thus it has a dual value
+    # DO NOT put x ∈ [0, 1], as it is a constraint, so it will have a dual value
+    @variable(sub, x[F, C] >= 0)
     @variable(sub, s[C] >= 0)
 
     @objective(sub, Min, sum(c[i, j]x[i, j] + max_cost[j]s[j] for i in F, j in C))
@@ -79,7 +82,6 @@ function solve(instance::Symbol)
 
     z = 0
     iter = 0
-    fractional = true
     while true
         optimize!(main)
         z = objective_value(main)
@@ -97,19 +99,14 @@ function solve(instance::Symbol)
         addBendersConstraint(data, main, β, π)
 
         iter += 1
-        @printf("[%3d] main = %.3f - sub = %.3f\n", iter, z, z_sub)
 
-        if abs(sol_α - z_sub) <= EPS
-            if fractional
-                set_binary.(main[:y])
-                fractional = false
-                println("GOING INTEGER!")
-            else
-                break
-            end
+        if PRINT
+            @printf("[%3d] main = %.3f - sub = %.3f\n", iter, z, z_sub)
         end
 
-        if time() - start >= 60.0
+        if abs(sol_α - z_sub) <= EPS break end
+
+        if time() - start >= TIME_LIMIT
             break
         end
     end

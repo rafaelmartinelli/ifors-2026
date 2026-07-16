@@ -5,8 +5,11 @@ using HiGHS
 
 using Printf
 
-function solve()
-    data = loadFacilityLocationProblem(:cap41)
+const TIME_LIMIT = 10.0
+const PRINT = true
+
+function solve(instance::Symbol)
+    data = loadFacilityLocationProblem(instance)
     println(data)
 
     F = 1:nf(data)
@@ -27,11 +30,15 @@ function solve()
     @constraint(model, [j in C], sum(x[i, j] for i in F) == 1)
     @constraint(model, [i in F], sum(d[j]x[i, j] for j in C) <= Q[i]y[i])
 
-    set_silent(model)
+    if !PRINT
+        set_silent(model)
+    end
+    set_time_limit_sec(model, TIME_LIMIT)
+
     optimize!(model)
     z = objective_value(model)
 
     @printf("z = %.3f - gap = %.3f%%\n", z, (z - data.ub) / data.ub * 100.0)
 end
 
-@time solve()
+@time solve(:cap61)

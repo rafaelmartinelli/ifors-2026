@@ -6,6 +6,8 @@ using HiGHS
 using Printf
 
 const EPS = 1e-3
+const TIME_LIMIT = 10.0
+const PRINT = true
 
 function splitData(data::FacilityLocationProblem)::Tuple
     F = 1:nf(data)
@@ -40,7 +42,8 @@ function buildSub(data::FacilityLocationProblem)::JuMP.Model
 
     sub = Model(HiGHS.Optimizer)
 
-    @variable(sub, x[F, C] >= 0) # DO NOT put x ∈ [0, 1], as it is a constraint, thus it has a dual value
+    # DO NOT put x ∈ [0, 1], as it is a constraint, so it will have a dual value
+    @variable(sub, x[F, C] >= 0)
     @variable(sub, s[C] >= 0)
 
     @objective(sub, Min, sum(c[i, j]x[i, j] + max_cost[j]s[j] for i in F, j in C))
@@ -76,10 +79,6 @@ end
 function solve(instance::Symbol)
     start = time()
 
-    stab_start = 0.4
-    stab_red = 0.1
-    stab_thre = 10000.0
-
     data = loadFacilityLocationProblem(instance)
     (F, C, Q, d, f, c) = splitData(data)
     println(data)
@@ -93,6 +92,10 @@ function solve(instance::Symbol)
     iter = 0
     fractional = true
     
+    stab_start = 0.4
+    stab_red = 0.1
+    stab_thre = 10000.0
+
     last_y = Float64[]
     factor = stab_start
 
@@ -121,7 +124,6 @@ function solve(instance::Symbol)
             violation = getViolation(data, sol_α, sol_y, β, π)
             threshold = z_sub / stab_thre
 
-            # @printf("%.3f - %.3f - %.3f\n", violation, threshold, sol_α)
             if violation < threshold
                 if abs(factor) < EPS
                     addBendersConstraint(data, main, β, π)
@@ -130,7 +132,9 @@ function solve(instance::Symbol)
 
                 factor -= stab_red
                 last_y = copy(last_y)
-                @printf("Reducing factor to %.1f...\n", factor)
+                if PRINT
+                    @printf("Reducing factor to %.1f...\n", factor)
+                end
             else
                 addBendersConstraint(data, main, β, π)
                 break
@@ -138,20 +142,24 @@ function solve(instance::Symbol)
         end
 
         iter += 1
-        @printf("[%3d] main = %.3f - sub = %.3f - factor = %.1f\n", iter, z_main, z_sub, factor)
+        if PRINT
+            @printf("[%3d] main = %.3f - sub = %.3f - factor = %.1f\n", iter, z_main, z_sub, factor)
+        end
 
         if abs(sol_α - z_sub) <= EPS
             if fractional
                 set_binary.(main[:y])
                 fractional = false
                 factor = stab_start
-                @printf("GOING INTEGER!\n")
+                if PRINT
+                    @printf("GOING INTEGER!\n")
+                end
             else
                 break
             end
         end
 
-        if time() - start >= 60.0
+        if time() - start >= TIME_LIMIT
             break
         end
     end
