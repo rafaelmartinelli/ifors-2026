@@ -4,7 +4,7 @@ This repository contains the source for the IFORS 2026 tutorial "Decomposition M
 
 ## Install dependencies
 
-Each Julia package has its own environment. If you want to use them to install the dependencies, open a terminal in the package folder, run julia and then instantiate the packages:
+Each Julia package has its own environment. If you want to use these environments to install the dependencies, open a terminal in the package folder, run Julia, and then instantiate the packages:
 
 ```bash
 cd <folder> # Benders-CFLP or DW-BPP
